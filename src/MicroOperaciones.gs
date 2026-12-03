@@ -70,6 +70,12 @@ const MicroOperaciones = {
       ops.push({ fase: E, tipo: 'detener' });
       return ops;
     }
+    if (m === 'NOP') {
+      // NOP recorre las 4 fases pero no usa la ALU ni el bus: todos los buffers quedan en High-Z.
+      ops.push({ fase: E, tipo: 'nada', texto: 'NOP: no ejecuta ninguna operación' });
+      ops.push({ fase: A, tipo: 'nada', texto: 'NOP: no guarda resultados' });
+      return ops;
+    }
 
     // ── Transferencia de datos ──
     if (m === 'MOV') {

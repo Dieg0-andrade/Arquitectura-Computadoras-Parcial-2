@@ -9,7 +9,7 @@
  *   byte 2: operando (dato inmediato o dirección), solo si bytes = 2
  *
  * Modos de direccionamiento:
- *   implícito  -> sin operandos (HLT)
+ *   implícito  -> sin operandos (HLT, NOP)
  *   registro   -> los operandos son registros (MOV AX, BX)
  *   inmediato  -> el byte 2 es el dato (MOV AX, 05h)
  *   directo    -> el byte 2 es una dirección de memoria (LOAD AX, [80h])
@@ -34,6 +34,7 @@
 const TABLA_ISA_PARCIAL1_ = [
   // ── Control ──
   { opcode: 0x00, mnemonico: 'HLT',   operandos: '',         bytes: 1, modo: 'implícito', destino: null,  origen: null,   alu: null,  descripcion: 'Detiene el reloj del CPU' },
+  { opcode: 0x01, mnemonico: 'NOP',   operandos: '',         bytes: 1, modo: 'implícito', destino: null,  origen: null,   alu: null,  descripcion: 'No hace nada: solo consume un ciclo de instrucción' },
 
   // ── Transferencia de datos ──
   { opcode: 0x10, mnemonico: 'MOV',   operandos: 'AX, inm',  bytes: 2, modo: 'inmediato', destino: 'AX',  origen: 'INM',  alu: null,  descripcion: 'AX ← dato inmediato' },

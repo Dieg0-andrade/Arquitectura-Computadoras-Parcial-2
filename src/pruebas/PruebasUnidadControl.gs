@@ -156,6 +156,20 @@ function suiteUnidadControl_() {
       t.igual(Registros.leerTexto('ESTADO'), 'ERROR');
       t.igual(Registros.leer('AX'), 0x11);
     });
+    t.prueba('NOP recorre el ciclo sin cambiar registros ni usar el bus', () => {
+      cargar(['MOV AX, 3', 'NOP', 'HLT']);
+      UnidadControl.ejecutarInstruccion();
+      const palabras = [];
+      UnidadControl.suscribir(e => { if (e.fase === FASES.EJECUCION || e.fase === FASES.ALMACENAMIENTO) palabras.push(e.micropalabra); });
+      const evento = UnidadControl.ejecutarInstruccion();
+      UnidadControl.limpiarSuscriptores();
+      t.igual(evento.instruccion, 'NOP');
+      t.igual(Registros.leer('AX'), 0x03);
+      t.igual(Registros.leer('PC'), 0x03);
+      t.igual(palabras.join(' | '), '(ninguna) | (ninguna)');
+      UnidadControl.ejecutarHastaDetener();
+      t.igual(UnidadControl.estaDetenido(), true);
+    });
     t.prueba('opcode inválido detiene el CPU con estado ERROR', () => {
       Memoria.cargar(0, [0xFF]);
       UnidadControl.reiniciar();

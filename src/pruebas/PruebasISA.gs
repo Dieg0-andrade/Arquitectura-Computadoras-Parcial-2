@@ -35,9 +35,20 @@ function suiteISA_() {
     t.igual(ISA.formatear(ISA.porOpcode(0x40), 0x06), 'JMP 06h');
     t.igual(ISA.formatear(ISA.porOpcode(0x00)), 'HLT');
   });
-  t.prueba('la ISA tiene 100 variantes contando las ocho de E/S', () => {
-    t.igual(TABLA_ISA_PARCIAL1_.length, 36);
-    t.igual(TABLA_ISA.length, 100);
+  t.prueba('la ISA tiene 101 variantes contando las ocho de E/S y NOP', () => {
+    t.igual(TABLA_ISA_PARCIAL1_.length, 37);
+    t.igual(TABLA_ISA.length, 101);
+  });
+  t.prueba('NOP existe (opcode 01h, 1 byte, sin operandos)', () => {
+    const nop = ISA.porFirma('NOP', []);
+    t.igual(nop.opcode, 0x01);
+    t.igual(nop.bytes, 1);
+    t.igual(ISA.formatear(nop), 'NOP');
+  });
+  t.prueba('la ISA cubre los 13 mnemónicos que exige el enunciado del Final', () => {
+    ['MOV', 'ADD', 'SUB', 'INC', 'DEC', 'CMP', 'JMP', 'JZ', 'JNZ', 'IN', 'OUT', 'HLT', 'NOP'].forEach(m => {
+      if (!TABLA_ISA.some(e => e.mnemonico === m)) throw new Error('falta ' + m);
+    });
   });
   t.prueba('los opcodes del Parcial 1 no cambiaron', () => {
     TABLA_ISA_PARCIAL1_.forEach(e => t.igual(ISA.porOpcode(e.opcode), e));
