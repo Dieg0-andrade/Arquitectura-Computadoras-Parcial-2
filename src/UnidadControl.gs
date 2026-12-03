@@ -28,6 +28,7 @@
 const CLAVE_ESTADO_UC = 'UC_ESTADO';
 const MAX_PASOS_EJECUCION = 5000;
 const TAMANO_HISTORIAL = 10;
+const MAX_PASOS_INSTRUCCION = 50; // ninguna instrucción, ni con Page Faults, necesita tantas micro-operaciones
 
 const UnidadControl = {
 
@@ -50,7 +51,10 @@ const UnidadControl = {
       do {
         evento = UnidadControl.avanzar_(estado);
         pasos++;
-      } while (!evento.finInstruccion && !evento.detenido && pasos < 50);
+      } while (!evento.finInstruccion && !evento.detenido && pasos < MAX_PASOS_INSTRUCCION);
+      if (!evento.finInstruccion && !evento.detenido) {
+        throw new Error('La instrucción no terminó en ' + MAX_PASOS_INSTRUCCION + ' micro-operaciones');
+      }
       return evento;
     } finally {
       UnidadControl.guardarEstado_(estado);
@@ -97,80 +101,8 @@ const UnidadControl = {
       palabra = UnidadControl.emitirPalabra_(op);
       buses = Bus.estadoBuses(palabra);
       detalle = UnidadControl.ejecutarMicroop_(op, estado);
-    
     } catch (e) {
-      if (e.codigo === 'PAGE_FAULT') {
-
-        // La microoperacion no se completo.
-        // Volver a ponerla al inicio de la cola.
-        estado.cola.unshift(op);
-
-        let resultado;
-        try {
-          resultado = MMU.manejarFalloDePagina(e.vpn);
-        } catch (error) {
-          estado.detenido = true;
-          estado.cola = [];
-          Registros.escribirTexto('ESTADO', 'ERROR');
-          throw error;
-        }
-
-        // Atender el fallo cuenta como paso,
-        // pero NO incrementa el PC.
-        estado.paso++;
-
-        const descripcion = 'PAGE FAULT VPN ' + e.vpn;
-        const detalle = 'Swap -> PFN ' +
-          resultado.pfnAsignado +
-          ' | reintento pendiente';
-
-        Registros.escribirTexto(
-          'RELOJ', String(estado.paso)
-        );
-        Registros.escribirTexto('FASE', op.fase);
-        Registros.escribirTexto(
-          'MICROPASO', descripcion
-        );
-        Registros.escribirTexto(
-          'ESTADO', 'EJECUTANDO'
-        );
-
-        estado.historial.unshift({
-          paso: estado.paso,
-          fase: op.fase,
-          descripcion: descripcion,
-          detalle: detalle
-        });
-
-        if (estado.historial.length > TAMANO_HISTORIAL) {
-          estado.historial.length = TAMANO_HISTORIAL;
-        }
-
-        const evento = {
-          paso: estado.paso,
-          numeroInstruccion: estado.instrucciones,
-          direccionInstruccion: estado.dirInstruccion,
-          fase: op.fase,
-          microop: {
-            tipo: 'nada',
-            texto: descripcion
-          },
-          descripcion: descripcion,
-          detalle: detalle,
-          instruccion: estado.texto,
-          bus: null,
-          historial: estado.historial.slice(),
-          finInstruccion: false,
-          detenido: false,
-          falloPagina: true
-        };
-
-        UnidadControl.oyentes_.forEach(
-          fn => fn(evento)
-        );
-
-        return evento;
-      }
+      if (e.codigo === 'PAGE_FAULT') return UnidadControl.atenderFalloPagina_(estado, op, e.vpn);
 
       // Otros errores siguen deteniendo la CPU.
       estado.detenido = true;
@@ -218,6 +150,62 @@ const UnidadControl = {
   reiniciar() {
     Registros.reiniciar();
     UnidadControl.borrarEstado_();
+  },
+
+  /**
+   * Page Fault (D-7): la micro-operación que falló vuelve al inicio de la cola,
+   * la MMU trae la página desde Swap y el paso se registra como un ciclo de
+   * reloj más, sin avanzar el PC. Durante el fallo la UC no usa el bus de
+   * datos: la micro-palabra es vacía y todos los buffers quedan en High-Z.
+   */
+  atenderFalloPagina_(estado, op, vpn) {
+    estado.cola.unshift(op);
+    let resultado;
+    try {
+      resultado = MMU.manejarFalloDePagina(vpn);
+    } catch (error) {
+      estado.detenido = true;
+      estado.cola = [];
+      Registros.escribirTexto('ESTADO', 'ERROR');
+      throw error;
+    }
+
+    estado.paso++;
+    const descripcion = 'PAGE FAULT VPN ' + vpn;
+    const detalle = 'Swap -> PFN ' + resultado.pfnAsignado + ' | reintento pendiente';
+    Registros.escribirTexto('RELOJ', String(estado.paso));
+    Registros.escribirTexto('FASE', op.fase);
+    Registros.escribirTexto('MICROPASO', descripcion);
+    Registros.escribirTexto('ESTADO', 'EJECUTANDO');
+
+    const palabra = MicroPalabra.vacia();
+    const buses = Bus.estadoBuses(palabra);
+    const textoPalabra = MicroPalabra.describir(palabra);
+    estado.historial.unshift({ paso: estado.paso, fase: op.fase, descripcion: descripcion, detalle: detalle, micropalabra: textoPalabra });
+    if (estado.historial.length > TAMANO_HISTORIAL) estado.historial.length = TAMANO_HISTORIAL;
+
+    const evento = {
+      paso: estado.paso,
+      numeroInstruccion: estado.instrucciones,
+      direccionInstruccion: estado.dirInstruccion,
+      fase: op.fase,
+      microop: { tipo: 'nada', texto: descripcion },
+      descripcion: descripcion,
+      detalle: detalle,
+      instruccion: estado.texto,
+      bus: null,
+      palabra: palabra,
+      micropalabra: textoPalabra,
+      micropalabraBits: MicroPalabra.aBinario(palabra),
+      buses: buses,
+      descripcionBuses: 'Page Fault: la UC espera a la MMU · ' + Bus.describirBuses(buses),
+      historial: estado.historial.slice(),
+      finInstruccion: false,
+      detenido: false,
+      falloPagina: true
+    };
+    UnidadControl.oyentes_.forEach(fn => fn(evento));
+    return evento;
   },
 
   estaDetenido() {
